@@ -30,6 +30,10 @@ local AccountLink = {}
 
 local states: { [Player]: PlayerState } = {}
 
+local linksChanged = Instance.new("BindableEvent")
+-- Fires (player) after a player's links load or change. Trust listens to this.
+AccountLink.LinksChanged = linksChanged.Event
+
 -- Remote names, shared with the client controller.
 AccountLink.REMOTES_FOLDER = "AccountLinkRemotes"
 
@@ -151,6 +155,7 @@ local function linkVerifiedLocked(
 	end
 
 	state.record = saved
+	linksChanged:Fire(player)
 	return { ok = true, provider = provider, state = snapshot(state) }
 end
 
@@ -216,6 +221,7 @@ local function onUnlink(player: Player, provider: unknown): Types.ActionResult
 			LinkStore.releaseIndex(providerName, removed.externalId, player.UserId)
 		end
 		state.record = saved
+		linksChanged:Fire(player)
 		return { ok = true, provider = providerName, state = snapshot(state) }
 	end)
 end
@@ -231,6 +237,7 @@ local function onPlayerAdded(player: Player)
 	if ok then
 		state.record = record
 		state.loaded = true
+		linksChanged:Fire(player)
 	end
 	-- If loading failed, the player can play but can't link; actions return NotLoaded.
 end

@@ -5,6 +5,7 @@ local Systems = script.Systems
 
 local modules = {
 	require(Systems.AccountLink),
+	require(Systems.Trust), -- after AccountLink: listens to LinksChanged
 }
 
 for _, system in modules do

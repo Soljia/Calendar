@@ -30,6 +30,7 @@ local remotes: Folder
 local gui: ScreenGui
 local rows: { [string]: { status: TextLabel, unlink: TextButton } } = {}
 local statusLabel: TextLabel
+local trustLabel: TextLabel
 local codeBox: TextBox
 local redeemButton: TextButton
 local busy = false
@@ -66,6 +67,24 @@ local function render(state: Types.LinkState)
 			row.unlink.Visible = false
 		end
 	end
+end
+
+local TRUST_TEXT: { [string]: string } = {
+	Grandfathered = "Trusted (existing player)",
+	LinkedAccount = "Verified (linked account)",
+	None = "Not verified yet: link an account to get Verified",
+	Loading = "Loading...",
+}
+
+local function renderTrust()
+	local player = Players.LocalPlayer
+	local level = player:GetAttribute("TrustLevel")
+	local source = player:GetAttribute("TrustSource")
+	local text = if type(source) == "string" then TRUST_TEXT[source] else nil
+	if text == nil then
+		text = if type(level) == "string" then level else "Loading..."
+	end
+	trustLabel.Text = `Trust: {text}`
 end
 
 local function setBusy(value: boolean)
@@ -167,6 +186,7 @@ local function build(playerGui: PlayerGui)
 		return l
 	end
 
+	trustLabel = label("Trust: Loading...", 0, 0.1)
 	label("Sign in on our website or Discord bot to get a link code, then enter it here.", 1, 0.14)
 
 	for i, provider in Config.ProviderOrder do
@@ -235,6 +255,11 @@ function AccountLinkUI.init()
 end
 
 function AccountLinkUI.start()
+	local player = Players.LocalPlayer
+	renderTrust()
+	player:GetAttributeChangedSignal("TrustLevel"):Connect(renderTrust)
+	player:GetAttributeChangedSignal("TrustSource"):Connect(renderTrust)
+
 	remotes = ReplicatedStorage:WaitForChild("AccountLinkRemotes") :: Folder
 	local getState = remotes:WaitForChild("GetState") :: RemoteFunction
 

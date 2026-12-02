@@ -6,14 +6,15 @@
 
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Shared.AccountLink.Config)
 local Types = require(ReplicatedStorage.Shared.AccountLink.Types)
+local Retry = require(ServerScriptService.Server.Util.Retry)
 
 local LinkStore = {}
 
 local RECORD_VERSION = 1
-local MAX_ATTEMPTS = 4
 
 local records = DataStoreService:GetDataStore(Config.DataStore.Records)
 local index = DataStoreService:GetDataStore(Config.DataStore.Index)
@@ -40,24 +41,8 @@ local function migrate(raw: unknown): Types.LinkRecord
 	return { version = RECORD_VERSION, links = links }
 end
 
-local function withRetry(label: string, fn: () -> any): (boolean, any)
-	local lastErr: any = nil
-	for attempt = 1, MAX_ATTEMPTS do
-		local ok, result = pcall(fn)
-		if ok then
-			return true, result
-		end
-		lastErr = result
-		if attempt < MAX_ATTEMPTS then
-			task.wait(2 ^ (attempt - 1))
-		end
-	end
-	warn(`[AccountLink] {label} failed after {MAX_ATTEMPTS} attempts: {lastErr}`)
-	return false, lastErr
-end
-
 function LinkStore.load(userId: number): (boolean, Types.LinkRecord?)
-	local ok, raw = withRetry("load", function()
+	local ok, raw = Retry.call("AccountLink:load", function()
 		return records:GetAsync(recordKey(userId))
 	end)
 	if not ok then
@@ -70,7 +55,7 @@ end
 -- Returns "Claimed", "Taken", or "Error".
 function LinkStore.claimIndex(provider: string, externalId: string, userId: number): string
 	local taken = false
-	local ok = withRetry("claimIndex", function()
+	local ok = Retry.call("AccountLink:claimIndex", function()
 		taken = false
 		return index:UpdateAsync(indexKey(provider, externalId), function(current: unknown)
 			if current == nil or current == userId then
@@ -89,7 +74,7 @@ end
 function LinkStore.releaseIndex(provider: string, externalId: string, userId: number): boolean
 	-- UpdateAsync can't delete a key, so check ownership and remove it.
 	local key = indexKey(provider, externalId)
-	local ok = withRetry("releaseIndex", function()
+	local ok = Retry.call("AccountLink:releaseIndex", function()
 		if index:GetAsync(key) == userId then
 			index:RemoveAsync(key)
 		end
@@ -101,7 +86,7 @@ end
 -- Returns the updated record, or nil on failure.
 function LinkStore.saveLink(userId: number, provider: string, link: Types.StoredLink): Types.LinkRecord?
 	local saved: Types.LinkRecord? = nil
-	local ok = withRetry("saveLink", function()
+	local ok = Retry.call("AccountLink:saveLink", function()
 		return records:UpdateAsync(recordKey(userId), function(raw: unknown)
 			local record = migrate(raw)
 			record.links[provider] = link
@@ -116,7 +101,7 @@ end
 function LinkStore.removeLink(userId: number, provider: string): (Types.LinkRecord?, Types.StoredLink?)
 	local saved: Types.LinkRecord? = nil
 	local removed: Types.StoredLink? = nil
-	local ok = withRetry("removeLink", function()
+	local ok = Retry.call("AccountLink:removeLink", function()
 		return records:UpdateAsync(recordKey(userId), function(raw: unknown)
 			local record = migrate(raw)
 			removed = record.links[provider]
